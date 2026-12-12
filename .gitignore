@@ -15,3 +15,6 @@ Thumbs.db
 /vendor/
 /coverage/
 /.phpunit.cache/
+
+# Locally prepared Netim catalogue
+/netim-fields.json

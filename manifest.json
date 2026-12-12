@@ -1,0 +1,17 @@
+{
+  "manifest_version": 1,
+  "id": "domainimport",
+  "type": "mod",
+  "name": "TLD Import",
+  "description": "Discover TLDs from configured registrars and add selected missing extensions to the catalogue for review.",
+  "version": "0.1.0",
+  "author": "Seb's Space",
+  "author_url": "https://sebs.space/",
+  "requires": {
+    "fossbilling": ">=0.8.9",
+    "php": ">=8.3",
+    "modules": {
+      "domainpricing": ">=0.1.0"
+    }
+  }
+}

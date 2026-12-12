@@ -1,0 +1,217 @@
+{% extends "layout_default.html.twig" %}
+{% block meta_title %}{{ 'TLD Import'|trans }}{% endblock %}
+{% set active_menu = 'extensions' %}
+
+{% block content %}
+{% set rule = preview.rule|default(['margin', 0, 'cent']) %}
+    <div class="card mb-3">
+        <div class="card-header">
+            <h1 class="card-title">{{ 'TLD Import'|trans }}</h1>
+        </div>
+        {% if registrars %}
+            <form action="{{ 'domainimport/preview'|api_url }}" {{ fb_api_form({redirect: ('domainimport'|url) ~ '?catalogue=1'}) }}>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label class="form-label" for="pricing-registrar">Registrar account</label>
+                            <select class="form-select" id="pricing-registrar" name="registrar_id" required>
+                                {% for registrar in registrars %}
+                                    <option value="{{ registrar.id }}" {{ preview.account|default(0) == registrar.id ? 'selected' : '' }}>
+                                        {{ registrar.name|e }} ({{ registrar.registrar|e }}, {{ registrar.test_mode ? 'test' : 'live' }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="pricing-type">Pricing method</label>
+                            <select class="form-select" id="pricing-type" name="type">
+                                <option value="margin" {{ rule[0] == 'margin' ? 'selected' : '' }}>Gross margin (% of sale price)</option>
+                                <option value="percent" {{ rule[0] == 'percent' ? 'selected' : '' }}>Markup (% of cost)</option>
+                                <option value="fixed" {{ rule[0] == 'fixed' ? 'selected' : '' }}>Fixed markup in billing currency</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label" for="pricing-markup">Margin or markup</label>
+                            <input class="form-control" id="pricing-markup" type="number" name="markup" min="0" step="any" value="{{ rule[1] }}" required>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label" for="pricing-ending">Round up to</label>
+                            <select class="form-select" id="pricing-ending" name="ending">
+                                {% for value, label in {'cent': '0.01 increment', '00': 'x.00', '50': 'x.50', '95': 'x.95', '99': 'x.99'} %}
+                                    <option value="{{ value }}" {{ rule[2] == value ? 'selected' : '' }}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer text-end">
+                    <button type="submit" class="btn btn-primary">Preview catalogue</button>
+                </div>
+            </form>
+        {% else %}
+            <div class="card-body">Configure a registrar account with pricing support.</div>
+        {% endif %}
+    </div>
+
+{% if preview_requested|default(false) and not preview %}
+    <div class="alert alert-warning" role="alert">{{ 'The catalogue preview expired or could not be loaded. Preview again and check the session and application cache if this persists.'|trans }}</div>
+{% endif %}
+{% if preview %}
+{% set review = preview.review %}
+{% if review %}
+<form id="domainimport-back" action="{{ 'domainimport/back'|api_url }}" {{ fb_api_form({reload: true}) }}>
+    <input type="hidden" name="preview_id" value="{{ preview.id }}">
+</form>
+{% endif %}
+<form id="domainimport-plan" action="{{ (review ? 'domainimport/apply' : 'domainimport/review')|api_url }}" {{ fb_api_form(review ? {redirect: 'domainimport'|url} : {reload: true}) }}>
+    <input type="hidden" name="preview_id" value="{{ preview.id }}">
+    {% if not review %}<input type="hidden" name="selected" value="[]">{% endif %}
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">{{ review ? 'Review selection'|trans : 'Registrar catalogue'|trans }} · {{ preview.name|e }}{% if preview.test %} ({{ 'Test'|trans }}){% endif %}</h3>
+        </div>
+        <div class="card-body">
+            <strong>{{ 'All selected TLDs will be assigned to'|trans }} {{ preview.name|e }} (#{{ preview.account }}).</strong>
+            <p>{{ 'New TLDs start disabled. Selling prices for new TLDs are in'|trans }} {{ preview.base|e }}.
+                {{ 'A dash indicates unavailable data. Existing selling prices are not shown.'|trans }} {{ 'Matching field definitions are updated. Other fields, existing prices and activation states are preserved.'|trans }}</p>
+            {% for code, rate in preview.rates|default([]) %}
+                {% if code != preview.base %}
+                    <div class="text-secondary">FOSSBilling exchange rate · 1 {{ code|e }} = {{ rate|number_format(6, '.', '') }} {{ preview.base|e }}</div>
+                {% endif %}
+            {% endfor %}
+            {% if not review and preview.rejected.registrar|default([]) %}
+                <details class="alert alert-warning">
+                    <summary>{{ 'Invalid registrar suffixes excluded from import'|trans }} ({{ preview.rejected.registrar|length }})</summary>
+                    {% for suffix in preview.rejected.registrar %}
+                        <code>{{ suffix is null ? 'Unrecognized value'|trans : suffix|e }}</code>
+                    {% endfor %}
+                </details>
+            {% endif %}
+            {% if not review and preview.rejected.local|default([]) %}
+                <p class="alert alert-warning">{{ 'Invalid existing TLDs left untouched. Catalogue IDs'|trans }} · {{ preview.rejected.local|join(', ')|e }}</p>
+            {% endif %}
+            {% if not preview.rows %}
+                <div class="alert alert-warning">{{ 'No valid TLDs were returned by the registrar.'|trans }}</div>
+            {% endif %}
+            <p class="text-secondary">{{ 'Restoration selling prices are estimates only and will not be saved by this import.'|trans }}</p>
+            {% if preview.netim and not review %}
+                <p class="text-warning">{{ 'Verify Netim adapter support before using new field definitions.'|trans }}</p>
+            {% endif %}
+            {% if not review %}
+                <button type="button" class="btn btn-sm" data-page-select>{{ 'Select page'|trans }}</button>
+                <button type="button" class="btn btn-sm" data-all>{{ 'Select all pages'|trans }}</button>
+                <button type="button" class="btn btn-sm" data-clear>{{ 'Clear selection'|trans }}</button>
+                <span class="ms-2"><span data-count>0</span> {{ 'selected'|trans }}</span>
+            {% endif %}
+        </div>
+        <div class="table-responsive">
+            <table class="table table-vcenter">
+                <thead><tr>
+                    <th>{{ 'TLD'|trans }}</th><th>{{ 'Status'|trans }}</th><th>{{ 'Registrar'|trans }}</th>
+                    <th>{{ 'Register'|trans }}</th><th>{{ 'Renew'|trans }}</th><th>{{ 'Transfer'|trans }}</th>
+                    <th>{{ 'Restoration'|trans }}</th>
+                    {% if review %}<th>{{ 'Registration settings'|trans }}</th>{% endif %}
+                    <th>{{ 'Registrant fields'|trans }}</th>
+                </tr></thead>
+                <tbody>
+                {% for row in preview.rows %}
+                    <tr data-tld {% if loop.index > 25 %}hidden{% endif %}>
+                        <td><label>
+                            {% if not review %}<input type="checkbox" class="form-check-input me-1" value="{{ row.tld|e }}" {% if preview.selected[row.tld]|default(false) %}checked{% endif %} {% if row.blocked %}disabled{% endif %}>{% endif %}
+                            {{ row.tld|e }}
+                        </label>{% if row.price_years|default(1) != 1 %}<div>{{ row.price_years }} {{ 'year quote'|trans }}</div>{% endif %}{% if row.blocked %}<div class="text-danger">{{ row.blocked|trans }}</div>{% endif %}</td>
+                        <td>{{ row.new ? 'New'|trans : (row.active ? 'Active'|trans : 'Disabled'|trans) }}</td>
+                        <td>{{ row.registrar ? '#' ~ row.registrar : '—' }}{% if row.payload.tld_registrar_id is defined %} → {{ preview.name|e }}{% endif %}</td>
+                        {% for field in ['price_registration','price_renew','price_transfer'] %}
+                            <td>{% if row.prices[field] is defined %}
+                                {{ row.prices[field].cost|number_format(2) }} {{ row.currency|e }}
+                                {% if row.prices[field].sale is not null %}<div class="text-secondary">→ {{ row.prices[field].sale|number_format(2) }} {{ preview.base|e }}</div>{% endif %}
+                            {% else %}—{% endif %}</td>
+                        {% endfor %}
+                        <td>{% if row.restore.restore_cost is defined and row.restore.restore_cost is not null %}
+                            {{ row.restore.restore_cost|number_format(2) }} {{ row.restore.currency|e }}
+                            {% if row.restore.restore_price is defined %}
+                                <div class="text-secondary">→ {{ row.restore.restore_price|number_format(2) }} {{ preview.base|e }}</div>
+                            {% endif %}
+                        {% else %}—{% endif %}</td>
+                        {% if review %}
+                            <td>
+                                {% if row.new %}
+                                    <div>{{ 'Years'|trans }} · {{ row.payload.periods is defined ? row.payload.periods|replace({',': ', '}) : 'Unknown'|trans }}</div>
+                                    <div>{{ 'Require transfer code'|trans }} · {{ row.payload.require_transfer_code ? 'Yes'|trans : 'No'|trans }}</div>
+                                    {% if row.payload.periods is not defined %}
+                                        <div class="text-warning">{{ 'Check unknown settings before activation. Core defaults will apply.'|trans }}</div>
+                                    {% endif %}
+                                {% else %}
+                                    {{ 'Unchanged'|trans }}
+                                {% endif %}
+                            </td>
+                        {% endif %}
+                        <td>
+                            {% if row.changes %}
+                                <details><summary>{{ row.changes|length }} {{ 'changes'|trans }}</summary>
+                                {% for key, action in row.changes %}<div>{{ key }} · {{ action|trans }}</div>{% endfor %}
+                                </details>
+                            {% elseif row.known %}{{ 'Unchanged'|trans }}
+                            {% else %}{{ 'No field definitions supplied'|trans }}{% endif %}
+                            {% if row.missing %}<div class="text-warning">{{ 'Review translations'|trans }} · {{ row.missing|join(', ') }}</div>{% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-sm" data-prev>{{ 'Previous'|trans }}</button>
+            <span aria-live="polite" data-range></span>
+            <button type="button" class="btn btn-sm" data-next>{{ 'Next'|trans }}</button>
+            {% if review %}
+                <button type="submit" form="domainimport-back" class="btn btn-outline-secondary ms-auto">{{ 'Back to selection'|trans }}</button>
+            {% endif %}
+            <button type="submit" class="btn btn-primary{% if not review %} ms-auto{% endif %}" {% if not review %}disabled{% endif %}>
+                {{ review ? 'Import reviewed TLDs'|trans : 'Review selected TLDs'|trans }}
+            </button>
+        </div>
+    </div>
+</form>
+<script>
+(() => {
+    const form = document.getElementById('domainimport-plan');
+    const rows = [...form.querySelectorAll('[data-tld]')];
+    const previous = form.querySelector('[data-prev]');
+    const next = form.querySelector('[data-next]');
+    const size = 25;
+    let start = 0;
+    function render() {
+        rows.forEach((row, i) => { row.hidden = i < start || i >= start + size; });
+        previous.disabled = start === 0;
+        next.disabled = start + size >= rows.length;
+        form.querySelector('[data-range]').textContent =
+            (rows.length ? start + 1 : 0) + '–' + Math.min(start + size, rows.length) + ' / ' + rows.length;
+    }
+    previous.addEventListener('click', () => { start -= size; render(); });
+    next.addEventListener('click', () => { start += size; render(); });
+    render();
+    const selected = form.querySelector('[name="selected"]');
+    if (!selected) return;
+    const boxes = [...form.querySelectorAll('input[type="checkbox"]:enabled')];
+    function sync() {
+        const values = boxes.filter(box => box.checked).map(box => box.value);
+        selected.value = JSON.stringify(values);
+        form.querySelector('[data-count]').textContent = values.length;
+        form.querySelector('[type="submit"]').disabled = !values.length;
+    }
+    form.addEventListener('change', sync);
+    for (const action of ['page-select', 'all', 'clear']) {
+        form.querySelector('[data-' + action + ']').addEventListener('click', () => {
+            for (const box of boxes) {
+                if (action !== 'page-select' || !box.closest('tr').hidden) box.checked = action !== 'clear';
+            }
+            sync();
+        });
+    }
+    sync();
+})();
+</script>
+{% endif %}
+{% endblock %}
