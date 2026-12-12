@@ -1,0 +1,17 @@
+# Visual Studio Code workspace state
+.vscode/*
+!.vscode/extensions.json
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Editor temporary files
+*.swp
+*.swo
+*~
+
+# PHP / test output
+/vendor/
+/coverage/
+/.phpunit.cache/
