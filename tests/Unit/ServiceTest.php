@@ -15,7 +15,7 @@ test('rechecks the catalogue and submits only reviewed payloads', function (stri
     $account = ['id' => 5, 'name' => 'Test', 'registrar' => 'Netim', 'test_mode' => true, 'config' => '{}'];
     $current = ['tld' => '.existing', 'id' => 20];
     $new = ['tld' => '.new', 'tld_registrar_id' => 5, 'active' => false, 'price_registration' => 10, 'price_transfer' => 0, 'price_renew' => 12];
-    $success = in_array($scenario, ['success', 'required', 'unsupported'], true);
+    $success = in_array($scenario, ['success', 'required', 'unsupported', 'activate'], true);
     if (in_array($scenario, ['required', 'unsupported'], true)) {
         $new['require_transfer_code'] = $scenario === 'required';
     }
@@ -51,6 +51,9 @@ test('rechecks the catalogue and submits only reviewed payloads', function (stri
     $session->shouldReceive('get')->andReturn('domainimport.test');
     $session->shouldReceive('delete')->times($success ? 1 : 0);
     $api = Mockery::mock();
+    if ($scenario === 'activate') {
+        $new['active'] = true;
+    }
     $api->shouldReceive('servicedomain_tld_create')->times($scenario === 'stale' ? 0 : 1)->with($new)->andReturn($scenario === 'failed' ? false : 1);
     $api->shouldReceive('servicedomain_tld_update')->times($success ? 1 : 0)->with($update)->andReturn(true);
     $di = new Container();
@@ -67,12 +70,16 @@ test('rechecks the catalogue and submits only reviewed payloads', function (stri
     $service = new Service();
     $service->setDi($di);
     if ($success) {
-        $service->apply('id');
+        if ($scenario === 'activate') {
+            $service->apply('id', true);
+        } else {
+            $service->apply('id');
+        }
         $api->shouldHaveReceived('servicedomain_tld_update')->once();
     } else {
         expect(fn () => $service->apply('id'))->toThrow(InformationException::class);
     }
-})->with(['success', 'stale', 'failed', 'required', 'unsupported']);
+})->with(['success', 'stale', 'failed', 'required', 'unsupported', 'activate']);
 
 test('keeps a large preview out of the session and reloads it on the next request', function (): void {
     $di = new Container();
@@ -137,4 +144,16 @@ test('prices restoration in billing currency without adding a write field', func
     $row = ['restore' => ['currency' => 'EUR', 'restore_cost' => 10.0], 'payload' => []];
     $method->invokeArgs($service, [&$row, &$rates, ['margin', 20.0, '99']]);
     expect($row['restore']['restore_price'])->toBe(6.99)->and($row['payload'])->toBe([]);
+});
+
+test('admin import requires an explicit activation choice to enable new TLDs', function (): void {
+    require_once dirname(__DIR__, 2) . '/Api/Admin.php';
+    $api = new Box\Mod\Domainimport\Api\Admin();
+    $service = Mockery::mock();
+    $service->shouldReceive('apply')->once()->with('default', false);
+    $service->shouldReceive('apply')->once()->with('enabled', true);
+    $api->setService($service);
+    expect($api->apply(['preview_id' => 'default']))->toBeTrue()
+        ->and($api->apply(['preview_id' => 'enabled', 'activate_new' => '1']))->toBeTrue()
+        ->and(fn () => $api->apply(['preview_id' => 'invalid', 'activate_new' => 'false']))->toThrow(InformationException::class);
 });

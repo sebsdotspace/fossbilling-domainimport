@@ -1,6 +1,6 @@
 # FOSSBilling TLD Import
 
-An admin extension for reviewing registrar catalogues, adding disabled TLDs and updating registrant field definitions. No customer domains, orders, billing or scheduled imports are involved. Domain Pricing Sync remains responsible for existing selling prices.
+An admin extension for reviewing registrar catalogues, adding TLDs and updating registrant field definitions. No customer domains, orders, billing or scheduled imports are involved. Domain Pricing Sync remains responsible for existing selling prices.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ Netim's `|DOM` keys use the reserved prefix `netim-domain-` in core. Confirm the
 2. Preview the full catalogue from the selected adapter. The importer has no fallback to the old built-in price providers. The preview lasts 30 minutes. Changing the form requires a fresh preview.
 3. Select individual rows, a page of 25, or all eligible rows. Selections persist across pages. Missing prices and multi-year totals block new creation. A quoted free transfer remains zero.
 4. Review requests updated quotes for selected suffixes only. A missing quote, changed cost, currency or pricing term requires a new preview. Some adapters fetch detailed terms individually, so large selections can be slow. Restoration estimates use the selected pricing rule and are never written by the importer. Back to selection restores the cached catalogue and checked rows without a registrar call. Generating a fresh preview resets the selection.
-5. Import the reviewed batch. The module rechecks local state and uses the admin TLD APIs in a database transaction. Matching field keys are updated, new keys appended, and unrelated fields retained. Existing prices and activation states are preserved. Check periods, transfer requirements and any translation warnings before enabling new TLDs.
+5. Select **Activate all new TLDs on import** to enable every new TLD across all reviewed pages during creation. Leave it unchecked to create them disabled. This includes TLDs using default registration periods. Import the reviewed batch. The module rechecks local state and uses the admin TLD APIs in a database transaction. Matching field keys are updated, new keys appended, and unrelated fields retained. Existing prices and activation states are preserved. Check periods, transfer requirements and any translation warnings before enabling new TLDs.
 
 ## Registration settings
 

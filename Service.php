@@ -283,19 +283,20 @@ final class Service implements InjectionAwareInterface
         $this->savePreview($plan);
     }
 
-    public function apply(string $id): void
+    public function apply(string $id, bool $activateNew = false): void
     {
         $this->checkAccess();
         $plan = $this->getPreview();
         if (!$plan || !$plan['review'] || !hash_equals($plan['id'], $id)) {
             throw new InformationException('Review the selected TLDs first.');
         }
-        $this->db()->transactional(function () use ($plan): void {
+        $this->db()->transactional(function () use ($plan, $activateNew): void {
             $this->validate($plan, $plan['rows']);
             $api = $this->di['api_admin'];
             foreach ($plan['rows'] as $row) {
                 $data = $row['payload'];
                 if ($row['new']) {
+                    $data['active'] = $activateNew;
                     if (!$api->servicedomain_tld_create($data)) {
                         throw new InformationException('TLD creation failed.');
                     }

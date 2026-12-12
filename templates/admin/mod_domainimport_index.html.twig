@@ -72,7 +72,7 @@
         </div>
         <div class="card-body">
             <strong>{{ 'All selected TLDs will be assigned to'|trans }} {{ preview.name|e }} (#{{ preview.account }}).</strong>
-            <p>{{ 'New TLDs start disabled. Selling prices for new TLDs are in'|trans }} {{ preview.base|e }}.
+            <p>{{ 'Selling prices for new TLDs are in'|trans }} {{ preview.base|e }}.
                 {{ 'A dash indicates unavailable data. Existing selling prices are not shown.'|trans }} {{ 'Matching field definitions are updated. Other fields, existing prices and activation states are preserved.'|trans }}</p>
             {% for code, rate in preview.rates|default([]) %}
                 {% if code != preview.base %}
@@ -140,7 +140,7 @@
                                     <div>{{ 'Years'|trans }} · {{ row.payload.periods is defined ? row.payload.periods|replace({',': ', '}) : 'Unknown'|trans }}</div>
                                     <div>{{ 'Require transfer code'|trans }} · {{ row.payload.require_transfer_code ? 'Yes'|trans : 'No'|trans }}</div>
                                     {% if row.payload.periods is not defined %}
-                                        <div class="text-warning">{{ 'Check unknown settings before activation. Core defaults will apply.'|trans }}</div>
+                                        <div class="text-warning">{{ 'Core defaults will apply. Check periods before activation.'|trans }}</div>
                                     {% endif %}
                                 {% else %}
                                     {{ 'Unchanged'|trans }}
@@ -161,6 +161,22 @@
                 </tbody>
             </table>
         </div>
+        {% if review %}
+            {% set newTlds = preview.rows|filter(row => row.new) %}
+            {% if newTlds %}
+                {% set unknownPeriods = newTlds|filter(row => row.payload.periods is not defined)|length %}
+                <div class="card-body border-top">
+                    <label class="form-check mb-1">
+                        <input type="checkbox" class="form-check-input" name="activate_new" value="1">
+                        <span class="form-check-label">{{ 'Activate all new TLDs on import'|trans }} ({{ newTlds|length }})</span>
+                    </label>
+                    <div class="form-hint">{{ 'Applies across all pages. Leave unchecked to create new TLDs disabled. Existing TLDs keep their current status.'|trans }}</div>
+                    {% if unknownPeriods %}
+                        <div class="text-warning mt-1">{{ 'New TLDs with unknown registration periods'|trans }} · {{ unknownPeriods }}. {{ 'These will also be activated using core defaults if checked.'|trans }}</div>
+                    {% endif %}
+                </div>
+            {% endif %}
+        {% endif %}
         <div class="card-footer d-flex flex-wrap align-items-center gap-2">
             <button type="button" class="btn btn-sm" data-prev>{{ 'Previous'|trans }}</button>
             <span aria-live="polite" data-range></span>

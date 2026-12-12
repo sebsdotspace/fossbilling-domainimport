@@ -51,7 +51,11 @@ final class Admin extends AbstractApi
         if (!is_string($data['preview_id'] ?? null)) {
             throw new InformationException('Review the selected TLDs first.');
         }
-        $this->getService()->apply($data['preview_id']);
+        $activate = $data['activate_new'] ?? false;
+        if (!in_array($activate, [false, true, 0, 1, '0', '1'], true)) {
+            throw new InformationException('Invalid activation setting.');
+        }
+        $this->getService()->apply($data['preview_id'], (bool) $activate);
 
         return true;
     }
