@@ -52,7 +52,7 @@ final class ImportPlan
         return $length > 64 ? sprintf('Long suffix (%d characters)', $length) : $suffix;
     }
 
-    public static function row(string $tld, ?array $existing, array $definition, array $quote, float $rate, array $rule, int $registrarId): array
+    public static function row(string $tld, ?array $existing, array $quote, float $rate, array $rule, int $registrarId): array
     {
         $new = $existing === null;
         $payload = ['tld' => $tld];
@@ -60,18 +60,19 @@ final class ImportPlan
             $payload['tld_registrar_id'] = $registrarId;
         }
         $registration = $quote['registration'] ?? [];
-        if (!empty($registration['additional_fields'])) {
-            $definition = ['fields' => $registration['additional_fields']];
-        }
         $prices = [];
-        $blocked = $definition['error'] ?? null;
+        $blocked = !empty($registration['additional_fields_blocked']) ? 'Registrar field definitions unavailable or ambiguous' : null;
         if ($new && $quote['price_years'] !== 1) {
             $blocked ??= 'A one-year quote is required';
         }
         foreach (Pricing::FIELDS as $field) {
             $cost = $quote['prices'][$field] ?? null;
             if ($cost === null) {
-                if ($new) {
+                if ($new && $field === 'price_transfer') {
+                    // Core requires a numeric price even when transfers are disabled.
+                    $payload['price_transfer'] = 0.0;
+                    $payload['allow_transfer'] = false;
+                } elseif ($new) {
                     $blocked ??= 'Missing a required price';
                 }
                 continue;
@@ -96,11 +97,11 @@ final class ImportPlan
             }
         }
         $changes = [];
-        if (!empty($definition['fields'])) {
+        if (!empty($registration['additional_fields'])) {
             $current = json_decode($existing['additional_fields'] ?? '[]', true, 64, JSON_THROW_ON_ERROR);
-            $incoming = $definition['fields'];
+            $incoming = $registration['additional_fields'];
             // An unresolved translation must not erase an existing description.
-            if (!empty($definition['missing'])) {
+            if (!empty($registration['missing_translations'])) {
                 $byKey = array_column($current, null, 'key');
                 foreach ($incoming as &$field) {
                     $prior = $byKey[$field['key']] ?? [];
@@ -128,8 +129,8 @@ final class ImportPlan
             'prices' => $prices,
             'restore' => $quote['redemption'] ?? null,
             'changes' => $changes,
-            'missing' => $definition['missing'] ?? [],
-            'known' => isset($definition['fields']),
+            'missing' => $registration['missing_translations'] ?? [],
+            'known' => isset($registration['additional_fields']),
             'blocked' => $blocked,
             'payload' => $payload,
             'version' => self::version($existing),

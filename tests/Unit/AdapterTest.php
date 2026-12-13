@@ -29,9 +29,9 @@ test('catalogue and review share the adapter loader and recheck selected prices'
         public array $requests = [];
         public array $catalogue = [];
 
-        public function getTldPricing(array $tlds = []): array
+        public function getTldPricing(array $tlds = [], bool $includeFields = false): array
         {
-            $this->requests[] = $tlds;
+            $this->requests[] = [$tlds, $includeFields];
 
             return $this->catalogue;
         }
@@ -40,7 +40,7 @@ test('catalogue and review share the adapter loader and recheck selected prices'
         'currency' => 'EUR', 'price_years' => 1,
         'prices' => ['price_registration' => 10.0, 'price_renew' => 12.0, 'price_transfer' => 0.0],
     ];
-    $adapter->catalogue = ['.co.uk' => $quote, '.other' => $quote];
+    $adapter->catalogue = ['.co.uk' => $quote, '.other' => $quote + ['registration' => ['additional_fields_blocked' => true]]];
     $db = Mockery::mock(Connection::class);
     $db->shouldReceive('fetchAssociative')->andReturn([
         'id' => 12, 'name' => 'Test account', 'registrar' => 'Example', 'test_mode' => true, 'config' => '{}',
@@ -93,9 +93,11 @@ test('catalogue and review share the adapter loader and recheck selected prices'
     $import->preview(12, 'margin', 20.0, 'cent');
     $plan = $import->getPreview();
     expect(array_keys($plan['rows']))->toBe(['.co.uk', '.other'])
-        ->and($adapter->requests)->toBe([[]]);
+        ->and($plan['rows']['.other']['blocked'])->not->toBeNull()
+        ->and($adapter->requests)->toBe([[[], true]]);
     $quote['registration'] = [
         'years' => [4, 2],
+        'missing_translations' => ['company'],
         'require_transfer_code' => null,
         'additional_fields' => [['key' => 'company', 'type' => 'text', 'label' => 'Company']],
     ];
@@ -113,12 +115,13 @@ test('catalogue and review share the adapter loader and recheck selected prices'
     $import->review($plan['id'], ['.co.uk']);
     $review = $import->getPreview();
     $row = $review['rows']['.co.uk'];
-    expect($adapter->requests)->toBe([[], ['.co.uk']])
+    expect($adapter->requests)->toBe([[[], true], [['.co.uk'], true]])
         ->and(array_keys($review['rows']))->toBe(['.co.uk'])
         ->and($row['payload']['periods'])->toBe('2,4')
         ->and($row['payload']['min_years'])->toBe(2)
         ->and($row['payload'])->toHaveKey('require_transfer_code')
         ->and($row['payload']['require_transfer_code'])->toBeFalse()
+        ->and($row['missing'])->toBe(['company'])
         ->and($row['payload']['additional_fields'][0]['key'])->toBe('company')
         ->and($row['payload']['price_transfer'])->toBe(0.0)
         ->and($row['restore']['restore_price'])->toBe(25.0);

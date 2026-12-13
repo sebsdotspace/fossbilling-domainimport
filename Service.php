@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Box\Mod\Domainimport;
 
 use Box\Mod\Domainpricing\Pricing;
+use Box\Mod\Domainpricing\RegistrarPricing;
 use Box\Mod\Servicedomain\TldFieldDefinitions;
 use Doctrine\DBAL\Connection;
 use FOSSBilling\Core\Container\InjectionAwareInterface;
@@ -13,8 +14,7 @@ use Pimple\Container;
 
 final class Service implements InjectionAwareInterface
 {
-    private const SESSION = 'domainimport_preview_v6';
-    private const CATALOGUE_HASH = 'b85a30269c3a6b2e2f1bfabbe176cb5d28c619c2b1e84913bcc085fd8de44af9';
+    private const SESSION = 'domainimport_preview_v7';
 
     private Container $di;
 
@@ -42,7 +42,7 @@ final class Service implements InjectionAwareInterface
             throw new InformationException('Update Domain Pricing Sync to a version that supports registrar adapter pricing.');
         }
 
-        return $pricing->getRegistrars();
+        return $pricing->getRegistrars(true);
     }
 
     public function getPreview(): ?array
@@ -114,17 +114,6 @@ final class Service implements InjectionAwareInterface
         return $rows;
     }
 
-    private function definitions(): array
-    {
-        $file = __DIR__ . '/netim-fields.json';
-        $json = is_readable($file) ? file_get_contents($file) : false;
-        if ($json === false || hash('sha256', $json) !== self::CATALOGUE_HASH) {
-            throw new InformationException('Prepare the verified Netim field catalogue before importing.');
-        }
-
-        return json_decode($json, true, 64, JSON_THROW_ON_ERROR);
-    }
-
     private function priceRestoration(array &$row, array &$rates, array $rule): void
     {
         $cost = $row['restore']['restore_cost'] ?? null;
@@ -146,14 +135,15 @@ final class Service implements InjectionAwareInterface
     public function preview(int $id, string $type, float $markup, string $ending): void
     {
         $this->checkAccess();
+        if (!defined(RegistrarPricing::class . '::SUPPORTS_FIELD_DIAGNOSTICS')) {
+            throw new InformationException('Update Domain Pricing Sync to support registrar field warnings before importing.');
+        }
         if (!class_exists(TldFieldDefinitions::class)) {
             throw new InformationException('This installation lacks configurable TLD fields.');
         }
         $rule = [$type, $markup, $ending];
         Pricing::validateRule(...$rule);
         $account = $this->account($id);
-        $netim = strtolower($account['registrar']) === 'netim';
-        $definitions = $netim ? $this->definitions() : [];
         $currency = $this->di['mod_service']('Currency');
         $base = $currency->getCurrencyRepository()->findDefault()?->getCode();
         if (!$base) {
@@ -164,7 +154,7 @@ final class Service implements InjectionAwareInterface
         $existing = $this->existing($rejected);
         $rates = [];
         $rows = [];
-        foreach ($this->di['mod_service']('Domainpricing')->getTldPricing($id) as $suffix => $quote) {
+        foreach ($this->di['mod_service']('Domainpricing')->getTldPricing($id, [], true) as $suffix => $quote) {
             $tld = ImportPlan::normalizeSuffix([$domain, 'normalizeTld'], (string) $suffix, $rejected);
             if ($tld === null) {
                 continue;
@@ -177,7 +167,7 @@ final class Service implements InjectionAwareInterface
             if (!is_finite($rates[$code]) || $rates[$code] <= 0) {
                 throw new InformationException('Configure a positive currency exchange rate.');
             }
-            $row = ImportPlan::row($tld, $existing[$tld] ?? null, $definitions[$tld] ?? [], $quote, $rates[$code], $rule, $id);
+            $row = ImportPlan::row($tld, $existing[$tld] ?? null, $quote, $rates[$code], $rule, $id);
             $this->priceRestoration($row, $rates, $rule);
             $row['catalogue_registration'] = $quote['registration'] ?? [];
             if (strlen($tld) > 64) {
@@ -193,7 +183,6 @@ final class Service implements InjectionAwareInterface
             'version' => $account['version'],
             'name' => $account['name'],
             'test' => (bool) $account['test_mode'],
-            'netim' => $netim,
             'rule' => $rule,
             'base' => $base,
             'rates' => $rates,
@@ -235,8 +224,7 @@ final class Service implements InjectionAwareInterface
         }
         $rows = ImportPlan::select($plan, $id, $selected);
         $existing = $this->validate($plan, $rows);
-        $quotes = $this->di['mod_service']('Domainpricing')->getTldPricing($plan['account'], array_keys($rows));
-        $definitions = $plan['netim'] ? $this->definitions() : [];
+        $quotes = $this->di['mod_service']('Domainpricing')->getTldPricing($plan['account'], array_keys($rows), true);
         foreach ($rows as $tld => $preview) {
             $quote = $quotes[$tld] ?? null;
             if (!$quote || ImportPlan::quoteVersion($quote) !== $preview['quote_version']) {
@@ -247,7 +235,6 @@ final class Service implements InjectionAwareInterface
             $row = ImportPlan::row(
                 $tld,
                 $existing[$tld] ?? null,
-                $definitions[$tld] ?? [],
                 $quote,
                 $plan['rates'][$quote['currency']],
                 $plan['rule'],

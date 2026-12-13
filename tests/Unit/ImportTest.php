@@ -12,10 +12,10 @@ require_once getenv('DOMAINPRICING_ROOT') . '/Pricing.php';
 
 function importFixture(?array $current, int $registrarId = 7, array $fields = [], ?float $transfer = 0.0, array $registration = [], int $years = 1): array
 {
-    return ImportPlan::row('.example', $current, ['fields' => $fields], [
+    return ImportPlan::row('.example', $current, [
         'currency' => 'EUR',
         'price_years' => $years,
-        'registration' => $registration,
+        'registration' => $registration + ['additional_fields' => $fields],
         'prices' => ['price_registration' => 10.0, 'price_renew' => 12.0, 'price_transfer' => $transfer],
     ], 0.5, ['fixed', 2.0, 'cent'], $registrarId);
 }
@@ -31,7 +31,33 @@ test('new TLDs start disabled and distinguish free transfers from missing costs'
         'active' => false,
         'require_transfer_code' => false,
     ])->and(importFixture(['tld_registrar_id' => null])['payload']['tld_registrar_id'])->toBe(7)
-        ->and(importFixture(null, transfer: null)['blocked'])->not->toBeNull();
+        ->and($row['prices']['price_transfer']['sale'])->toBe(0.0);
+});
+
+test('a missing transfer price disables transfers only for new TLDs', function (): void {
+    $row = importFixture(null, transfer: null);
+    expect($row['blocked'])->toBeNull()
+        ->and($row['payload']['allow_transfer'])->toBeFalse()
+        ->and($row['payload']['price_transfer'])->toBe(0.0)
+        ->and($row['prices'])->not->toHaveKey('price_transfer')
+        ->and($row['quote_version'])->not->toBe(importFixture(null)['quote_version'])
+        ->and(importFixture(['tld_registrar_id' => 7], transfer: null)['payload'])->toBe(['tld' => '.example']);
+});
+
+test('free UK transfers remain available but registration and renewal prices are required', function (): void {
+    $quote = ['currency' => 'GBP', 'price_years' => 1, 'prices' => [
+        'price_registration' => 5.0, 'price_renew' => 5.0, 'price_transfer' => 0.0,
+    ]];
+    $plan = static fn (array $quote) => ImportPlan::row('.uk', null, $quote, 1.0, ['fixed', 2.0, 'cent'], 7);
+    $row = $plan($quote);
+    expect($row['blocked'])->toBeNull()
+        ->and($row['payload']['price_transfer'])->toBe(0.0)
+        ->and($row['payload']['allow_transfer'] ?? true)->toBeTrue();
+    foreach (['price_registration', 'price_renew'] as $field) {
+        $missing = $quote;
+        unset($missing['prices'][$field]);
+        expect($plan($missing)['blocked'])->toBe('Missing a required price');
+    }
 });
 
 test('existing fields merge by key without changing prices, state or unrelated definitions', function (): void {
@@ -46,19 +72,6 @@ test('existing fields merge by key without changing prices, state or unrelated d
         ->and(Fields::merge($row['payload']['additional_fields'], $fields)['changes'])->toBe([])
         ->and(importFixture($current, 8)['payload'])->toBe(['tld' => '.example'])
         ->and(importFixture($current, 7)['payload'])->toBe(['tld' => '.example', 'tld_registrar_id' => 7]);
-});
-
-test('maps Netim dropdown dependencies to domain keys and rejects ambiguous references', function (): void {
-    $fields = [
-        ['Key' => 'kind', 'Id' => 1, 'Name' => '{{kind}}', 'Type' => 'dropdown',
-            'Items' => [['Description' => 'Business', 'Value' => 'ORG', 'Requires' => [2]]]],
-        ['Key' => 'ID|DOM', 'Id' => 2, 'Name' => 'Number', 'Type' => 'text', 'Regex' => '^[0-9]{9}$', 'Syntax' => 'Nine digits'],
-    ];
-    $converted = Fields::convert($fields, ['kind' => 'Category']);
-    expect($converted['fields'][0]['options'][0]['requires'])->toBe(['netim-domain-ID'])
-        ->and($converted['fields'][1]['pattern'])->toBe('^[0-9]{9}$');
-    $fields[] = array_replace($fields[1], ['Key' => 'other']);
-    expect(fn () => Fields::convert($fields, []))->toThrow(InvalidArgumentException::class);
 });
 
 test('rejects expired, forged, repeated and blocked selections', function (): void {

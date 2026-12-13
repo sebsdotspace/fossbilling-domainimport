@@ -94,8 +94,12 @@
                 <div class="alert alert-warning">{{ 'No valid TLDs were returned by the registrar.'|trans }}</div>
             {% endif %}
             <p class="text-secondary">{{ 'Restoration selling prices are estimates only and will not be saved by this import.'|trans }}</p>
-            {% if preview.netim and not review %}
-                <p class="text-warning">{{ 'Verify Netim adapter support before using new field definitions.'|trans }}</p>
+            {% if not review and preview.rows %}
+                {% if preview.rows|filter(row => row.catalogue_registration.additional_fields|default([]) is not empty)|length %}
+                    <p class="text-warning">{{ 'Verify registrar adapter support before using new field definitions.'|trans }}</p>
+                {% else %}
+                    <p class="text-warning">{{ 'No additional registrant fields were detected in this catalogue. Before importing in bulk, check whether your registrar requires any.'|trans }}</p>
+                {% endif %}
             {% endif %}
             {% if not review %}
                 <button type="button" class="btn btn-sm" data-page-select>{{ 'Select page'|trans }}</button>
@@ -126,6 +130,8 @@
                             <td>{% if row.prices[field] is defined %}
                                 {{ row.prices[field].cost|number_format(2) }} {{ row.currency|e }}
                                 {% if row.prices[field].sale is not null %}<div class="text-secondary">→ {{ row.prices[field].sale|number_format(2) }} {{ preview.base|e }}</div>{% endif %}
+                            {% elseif field == 'price_transfer' and row.payload.allow_transfer is defined and not row.payload.allow_transfer %}
+                                {{ 'Transfers disabled'|trans }}
                             {% else %}—{% endif %}</td>
                         {% endfor %}
                         <td>{% if row.restore.restore_cost is defined and row.restore.restore_cost is not null %}
@@ -137,11 +143,8 @@
                         {% if review %}
                             <td>
                                 {% if row.new %}
-                                    <div>{{ 'Years'|trans }} · {{ row.payload.periods is defined ? row.payload.periods|replace({',': ', '}) : 'Unknown'|trans }}</div>
+                                    <div>{% if row.payload.periods is defined %}{{ 'Years'|trans }} · {{ row.payload.periods|replace({',': ', '}) }}{% else %}{{ 'Minimum term · 1 year'|trans }}{% endif %}</div>
                                     <div>{{ 'Require transfer code'|trans }} · {{ row.payload.require_transfer_code ? 'Yes'|trans : 'No'|trans }}</div>
-                                    {% if row.payload.periods is not defined %}
-                                        <div class="text-warning">{{ 'Core defaults will apply. Check periods before activation.'|trans }}</div>
-                                    {% endif %}
                                 {% else %}
                                     {{ 'Unchanged'|trans }}
                                 {% endif %}
@@ -164,16 +167,12 @@
         {% if review %}
             {% set newTlds = preview.rows|filter(row => row.new) %}
             {% if newTlds %}
-                {% set unknownPeriods = newTlds|filter(row => row.payload.periods is not defined)|length %}
                 <div class="card-body border-top">
                     <label class="form-check mb-1">
                         <input type="checkbox" class="form-check-input" name="activate_new" value="1">
                         <span class="form-check-label">{{ 'Activate all new TLDs on import'|trans }} ({{ newTlds|length }})</span>
                     </label>
                     <div class="form-hint">{{ 'Applies across all pages. Leave unchecked to create new TLDs disabled. Existing TLDs keep their current status.'|trans }}</div>
-                    {% if unknownPeriods %}
-                        <div class="text-warning mt-1">{{ 'New TLDs with unknown registration periods'|trans }} · {{ unknownPeriods }}. {{ 'These will also be activated using core defaults if checked.'|trans }}</div>
-                    {% endif %}
                 </div>
             {% endif %}
         {% endif %}
