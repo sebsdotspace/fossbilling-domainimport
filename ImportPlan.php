@@ -75,6 +75,7 @@ final class ImportPlan
                 } elseif ($new) {
                     $blocked ??= 'Missing a required price';
                 }
+
                 continue;
             }
             if ((!is_float($cost) && !is_int($cost)) || !is_finite($cost) || $cost < 0) {

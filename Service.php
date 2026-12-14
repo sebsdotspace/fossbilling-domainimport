@@ -38,7 +38,7 @@ final class Service implements InjectionAwareInterface
     public function getRegistrars(): array
     {
         $pricing = $this->di['mod_service']('Domainpricing');
-        if (!is_callable([$pricing, 'getTldPricing'])) {
+        if (!is_object($pricing) || !is_callable([$pricing, 'getTldPricing']) || !is_callable([$pricing, 'getRegistrars'])) {
             throw new InformationException('Update Domain Pricing Sync to a version that supports registrar adapter pricing.');
         }
 

@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  DOMAINPRICING_ROOT: /opt/fossbilling/src/modules/Domainpricing
+
 jobs:
   integration:
     if: ${{ startsWith(github.repository, 'Sebs-Space/') && startsWith(github.ref, 'refs/heads/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
@@ -37,9 +40,20 @@ jobs:
           path: consumer
           persist-credentials: false
 
+      - name: Check out Domain Pricing Sync
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: Sebs-Space/fossbilling-domainpricing-sync
+          ref: master
+          token: ${{ secrets.CI_READ_TOKEN }}
+          path: domainpricing
+          persist-credentials: false
+
       - name: Prepare module
         id: prepare
-        run: cd consumer && fb-ci prepare Domainimport
+        run: |
+          ln -sT "$PWD/domainpricing" "$DOMAINPRICING_ROOT"
+          cd consumer && fb-ci prepare Domainimport
 
       - name: PHP syntax
         run: fb-ci syntax
@@ -69,11 +83,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          path: consumer
+          persist-credentials: false
+
+      - name: Check out Domain Pricing Sync
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: Sebs-Space/fossbilling-domainpricing-sync
+          ref: master
+          path: domainpricing
           persist-credentials: false
 
       - name: Prepare module
         id: prepare
-        run: fb-ci prepare Domainimport
+        run: |
+          ln -sT "$PWD/domainpricing" "$DOMAINPRICING_ROOT"
+          cd consumer && fb-ci prepare Domainimport
 
       - name: PHP syntax
         run: fb-ci syntax
